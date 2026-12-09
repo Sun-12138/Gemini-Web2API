@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Globe,
+  LogIn,
   Power,
   PowerOff,
   ShieldCheck,
@@ -12,7 +13,7 @@ import {
   Users,
 } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import { appMessages } from '@/app/messages'
 import { Badge } from '@/components/ui/badge'
@@ -543,6 +544,12 @@ function RowActions({
   const m = useMessages(accountsMessages)
   const app = useMessages(appMessages)
   const client = useQueryClient()
+  const navigate = useNavigate()
+  // 会话失效时提供一键重新登录：带上账号跳到导入页并让浏览器自动启动
+  const relogin = () => {
+    const target = account.email ?? account.account_id
+    navigate(`/accounts/import?account=${encodeURIComponent(target)}&autostart=1`)
+  }
   const action = useMutation({
     mutationFn: (kind: 'toggle' | 'verify') =>
       runAccountAction(
@@ -596,6 +603,19 @@ function RowActions({
           </Button>
         </span>
       </Tooltip>
+      {account.state === 'auth_required' && (
+        <Tooltip label={m.reloginHint}>
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label={m.relogin}
+            disabled={action.isPending}
+            onClick={relogin}
+          >
+            <LogIn size={16} aria-hidden />
+          </Button>
+        </Tooltip>
+      )}
       <Tooltip label={m.delete}>
         <Button
           size="icon"

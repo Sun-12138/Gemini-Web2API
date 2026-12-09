@@ -76,6 +76,8 @@ func Mount(router *gin.Engine, deps Deps) {
 	api.POST("/browser/start", h.browserStart)
 	api.POST("/browser/stop", h.browserStop)
 	api.POST("/browser/import", h.browserImport)
+	api.POST("/browser/clipboard", h.browserClipboardWrite)
+	api.GET("/browser/clipboard", h.browserClipboardRead)
 	api.POST("/pairing", h.createPairing)
 	api.GET("/accounts/usage", func(c *gin.Context) {
 		refresh, _ := strconv.ParseBool(c.Query("refresh"))

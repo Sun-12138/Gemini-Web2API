@@ -13,7 +13,7 @@ RUN set -eux; \
         libgtk-3-0 libasound2 libnss3 libdbus-glib-1-2 libxtst6 libxrandr2 libgbm1 libxkbcommon0 \
         libpango-1.0-0 libcairo2 libxcomposite1 libxdamage1 libxfixes3 libx11-xcb1 \
         libgl1-mesa-dri libglx-mesa0 \
-        xvfb x11vnc novnc websockify fluxbox; \
+        xvfb x11vnc novnc websockify fluxbox xclip; \
     rm -rf /var/lib/apt/lists/*
 
 COPY gemini-web2api /usr/local/bin/gemini-web2api

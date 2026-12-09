@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -375,4 +376,96 @@ func sameSiteName(v int) string {
 	default:
 		return "None"
 	}
+}
+
+// browserClipboard 在 VNC 与宿主机管理端之间同步剪贴板文本。
+// 浏览器跑在 Xvfb 上，用 xclip 读写该虚拟显示的 CLIPBOARD 选区，
+// 这样在管理页复制的文本可以直接在浏览器里 Ctrl+V 粘贴。
+func (h *handler) browserClipboardWrite(c *gin.Context) {
+	var req struct {
+		Text string `json:"text"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		writeError(c, http.StatusBadRequest, "invalid_request", "请求体无效")
+		return
+	}
+	if err := writeClipboard(req.Text); err != nil {
+		writeError(c, http.StatusInternalServerError, "clipboard_write_failed", err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"text": req.Text})
+}
+
+// browserClipboardRead 读取 Xvfb 剪贴板当前内容
+func (h *handler) browserClipboardRead(c *gin.Context) {
+	text, err := readClipboard()
+	if err != nil {
+		writeError(c, http.StatusInternalServerError, "clipboard_read_failed", err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"text": text})
+}
+
+// clipboardCommand 构造以虚拟显示为目标的 xclip 命令
+func clipboardCommand(args ...string) *exec.Cmd {
+	full := append([]string{"-display", browserDisplay, "-selection", "clipboard"}, args...)
+	cmd := exec.Command("xclip", full...)
+	cmd.Env = append(os.Environ(), "DISPLAY="+browserDisplay)
+	return cmd
+}
+
+// writeClipboard 把文本写入 Xvfb 剪贴板。
+// xclip 读完 stdin 后会 fork 一个子进程持有剪贴板选区（X11 的机制），
+// 因此这里不能等进程结束，也不能捕获 stdout/stderr——子进程继承管道会让 Run 永远不返回。
+func writeClipboard(text string) error {
+	if !fileExists("/usr/bin/xclip") && !fileExists("/bin/xclip") {
+		return fmt.Errorf("容器内缺少 xclip，无法同步剪贴板")
+	}
+	// 先清掉上一个持有者，避免多次写入堆积进程
+	cleanup := exec.Command("pkill", "-f", "xclip -display")
+	_ = cleanup.Run()
+
+	cmd := clipboardCommand("-in")
+	cmd.Stdin = strings.NewReader(text)
+	// 输出丢弃到 /dev/null，避免管道被子进程继承
+	devNull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err == nil {
+		cmd.Stdout = devNull
+		cmd.Stderr = devNull
+		defer devNull.Close()
+	}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("启动 xclip 失败: %w", err)
+	}
+	go func() {
+		_ = cmd.Wait()
+	}()
+	// 给 xclip 一点时间读完 stdin 并取得选区
+	time.Sleep(250 * time.Millisecond)
+	return nil
+}
+
+// readClipboard 读取 Xvfb 剪贴板，超过 64KB 时截断
+func readClipboard() (string, error) {
+	if !fileExists("/usr/bin/xclip") && !fileExists("/bin/xclip") {
+		return "", fmt.Errorf("容器内缺少 xclip，无法同步剪贴板")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "xclip", "-display", browserDisplay, "-selection", "clipboard", "-out")
+	cmd.Env = append(os.Environ(), "DISPLAY="+browserDisplay)
+	var out strings.Builder
+	cmd.Stdout = &out
+	if err := cmd.Run(); err != nil {
+		// 没有持有者或没有内容时 xclip 会报错，按空剪贴板处理
+		if ctx.Err() != nil || out.Len() == 0 {
+			return "", nil
+		}
+		return "", nil
+	}
+	text := out.String()
+	if len(text) > 64*1024 {
+		text = text[:64*1024]
+	}
+	return text, nil
 }

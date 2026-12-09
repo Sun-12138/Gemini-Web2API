@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { LoaderCircle } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 
 import { appMessages } from '@/app/messages'
 import { Badge } from '@/components/ui/badge'
@@ -56,17 +57,9 @@ function ChromeImport() {
       })
     },
   })
-  if (profiles.isPending) return <Loading label={m.chromeTitle} />
-  if (profiles.isError) {
-    return (
-      <ErrorState
-        title={m.chromeTitle}
-        error={profiles.error}
-        retryLabel={app.retry}
-        onRetry={() => void profiles.refetch()}
-      />
-    )
-  }
+  // 读不到 Chrome Profile 的平台上（Linux 服务端）整块不渲染，
+  // 避免默认显示一条无法处理的错误
+  if (profiles.isPending || profiles.isError) return null
   const items = profiles.data.profiles
   const importable = items.filter((profile) => profile.importable).map((profile) => profile.email)
   const selectedImportable = importable.filter((email) => selected.includes(email)).length
@@ -414,7 +407,12 @@ function BrowserLogin() {
   const m = useMessages(importMessages)
   const app = useMessages(appMessages)
   const client = useQueryClient()
-  const [account, setAccount] = useState('')
+  const [searchParams] = useSearchParams()
+  const preset = searchParams.get('account') ?? ''
+  const autostart = searchParams.get('autostart') === '1'
+  const [account, setAccount] = useState(preset)
+  const [clipText, setClipText] = useState('')
+  const autoStarted = useRef(false)
   const status = useQuery({
     queryKey: browserStatusKey,
     queryFn: () => api<BrowserStatus>('/api/browser/status'),
@@ -467,6 +465,32 @@ function BrowserLogin() {
       })
     },
   })
+  const pushClipboard = useMutation({
+    mutationFn: () =>
+      api('/api/browser/clipboard', { method: 'POST', json: { text: clipText } }),
+    onSuccess: () => toast({ tone: 'success', title: m.clipboardSent }),
+    onError: (error) => {
+      toast({ tone: 'error', title: m.clipboardFailed, detail: error.message })
+    },
+  })
+  const pullClipboard = useMutation({
+    mutationFn: () => api<{ text: string }>('/api/browser/clipboard'),
+    onSuccess: (data) => {
+      setClipText(data.text ?? '')
+      toast({ tone: 'success', title: m.clipboardPulled })
+    },
+    onError: (error) => {
+      toast({ tone: 'error', title: m.clipboardFailed, detail: error.message })
+    },
+  })
+  // 从账号页「重新登录」跳转过来时，自动启动浏览器
+  useEffect(() => {
+    if (!autostart || autoStarted.current || preset === '') return
+    if (status.isPending || status.isError) return
+    if (!status.data.available || status.data.running) return
+    autoStarted.current = true
+    start.mutate()
+  }, [autostart, preset, status.isPending, status.isError, status.data, start])
   if (status.isPending) return <Loading label={m.browserTitle} />
   if (status.isError) {
     return (
@@ -531,6 +555,37 @@ function BrowserLogin() {
       </div>
       {running && (
         <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2 rounded-md border border-border bg-surface-muted p-3">
+            <span className="text-xs font-medium text-foreground-muted">{m.clipboardTitle}</span>
+            <div className="flex gap-2">
+              <Input
+                value={clipText}
+                placeholder={m.clipboardPlaceholder}
+                onChange={(event) => {
+                  setClipText(event.target.value)
+                }}
+              />
+              <Button
+                variant="secondary"
+                loading={pushClipboard.isPending}
+                onClick={() => {
+                  pushClipboard.mutate()
+                }}
+              >
+                {m.clipboardSend}
+              </Button>
+              <Button
+                variant="secondary"
+                loading={pullClipboard.isPending}
+                onClick={() => {
+                  pullClipboard.mutate()
+                }}
+              >
+                {m.clipboardPull}
+              </Button>
+            </div>
+            <span className="text-xs text-foreground-muted">{m.clipboardHint}</span>
+          </div>
           <Callout tone="muted">{m.browserVncHint}</Callout>
           <iframe
             src={vncURL}

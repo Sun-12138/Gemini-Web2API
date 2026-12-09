@@ -14,6 +14,8 @@ echo "[entrypoint] ============================================"
 # ---------- 虚拟显示（浏览器登录时用；常驻开销很小）----------
 mkdir -p /data/browser
 if command -v Xvfb >/dev/null 2>&1; then
+    # docker restart 会保留容器文件系统，残留的锁会让新 Xvfb 认为已有实例而退出
+    rm -f "/tmp/.X${DISPLAY_NUM}-lock" "/tmp/.X11-unix/X${DISPLAY_NUM}" 2>/dev/null
     echo "[entrypoint] 启动 Xvfb :${DISPLAY_NUM} ${SCREEN_W}x${SCREEN_H}"
     Xvfb ":${DISPLAY_NUM}" -screen 0 "${SCREEN_W}x${SCREEN_H}x24" -ac +extension GLX +render -noreset >/tmp/xvfb.log 2>&1 &
     export DISPLAY=":${DISPLAY_NUM}"
