@@ -751,7 +751,21 @@ export const accountsMessages = defineMessages({
 export const importMessages = defineMessages({
   'zh-CN': {
     title: '导入账号',
-    description: '从本机 Chrome Profile、Cookie 或远程配对导入 Gemini 账号',
+    description: '用内置浏览器登录，或从本机 Chrome Profile、Cookie、远程配对导入 Gemini 账号',
+    browserTitle: '浏览器登录',
+    browserHint:
+      '在服务所在机器上启动浏览器登录 Google，登录后直接导入；不需要本机 Chrome，也没有设备绑定',
+    browserAccount: '账号邮箱',
+    browserAccountHint: '用于命名浏览器 Profile 并作为账号标识；留空时自动生成',
+    browserStart: '启动浏览器',
+    browserStop: '停止浏览器',
+    browserImport: '导入 Cookie',
+    browserRunning: '浏览器运行中，在下方画面中登录',
+    browserStopped: '浏览器未运行',
+    browserUnavailable: '当前镜像未包含 Camoufox，浏览器登录不可用',
+    browserVncHint:
+      '在下方画面中登录 Google，确认能打开 Gemini 页面后点「导入 Cookie」；导入会先自动关闭浏览器以确保 Cookie 落盘',
+    browserImported: '已导入 {account}，共 {count} 个 Cookie',
     chromeTitle: '从 Chrome 导入',
     imported: '已导入',
     notSignedIn: '未登录 Google',
@@ -788,7 +802,21 @@ export const importMessages = defineMessages({
   },
   'zh-TW': {
     title: '匯入帳號',
-    description: '從本機 Chrome Profile、Cookie 或遠端配對匯入 Gemini 帳號',
+    description: '用內建瀏覽器登入，或從本機 Chrome Profile、Cookie、遠端配對匯入 Gemini 帳號',
+    browserTitle: '瀏覽器登入',
+    browserHint:
+      '在服務所在機器上啟動瀏覽器登入 Google，登入後直接匯入；不需要本機 Chrome，也沒有裝置綁定',
+    browserAccount: '帳號信箱',
+    browserAccountHint: '用於命名瀏覽器 Profile 並作為帳號識別；留空時自動產生',
+    browserStart: '啟動瀏覽器',
+    browserStop: '停止瀏覽器',
+    browserImport: '匯入 Cookie',
+    browserRunning: '瀏覽器執行中，在下方畫面登入',
+    browserStopped: '瀏覽器未執行',
+    browserUnavailable: '目前映像檔未包含 Camoufox，瀏覽器登入不可用',
+    browserVncHint:
+      '在下方畫面登入 Google，確認能開啟 Gemini 頁面後點「匯入 Cookie」；匯入會先自動關閉瀏覽器以確保 Cookie 寫入',
+    browserImported: '已匯入 {account}，共 {count} 個 Cookie',
     chromeTitle: '從 Chrome 匯入',
     imported: '已匯入',
     notSignedIn: '未登入 Google',
@@ -825,6 +853,21 @@ export const importMessages = defineMessages({
   },
   en: {
     title: 'Import account',
+    browserTitle: 'Browser sign-in',
+    browserHint:
+      'Launch a browser on the server, sign in to Google there, then import directly. No local Chrome and no device binding.',
+    browserAccount: 'Account email',
+    browserAccountHint:
+      'Used as the browser profile name and the account id; generated automatically when empty',
+    browserStart: 'Launch browser',
+    browserStop: 'Stop browser',
+    browserImport: 'Import cookies',
+    browserRunning: 'Browser is running, sign in below',
+    browserStopped: 'Browser is not running',
+    browserUnavailable: 'This image does not include Camoufox, browser sign-in is unavailable',
+    browserVncHint:
+      'Sign in to Google in the panel below, confirm the Gemini page loads, then click "Import cookies". Importing closes the browser first so cookies are flushed.',
+    browserImported: 'Imported {account} with {count} cookies',
     description: 'Import a Gemini account from a local Chrome profile, a cookie or remote pairing',
     chromeTitle: 'Import from Chrome',
     imported: 'Imported',
@@ -865,6 +908,21 @@ export const importMessages = defineMessages({
   },
   ja: {
     title: 'アカウントをインポート',
+    browserTitle: 'ブラウザでログイン',
+    browserHint:
+      'サーバー上でブラウザを起動して Google にログインし、そのまま取り込みます。ローカル Chrome もデバイス紐付けも不要です。',
+    browserAccount: 'アカウントのメールアドレス',
+    browserAccountHint:
+      'ブラウザプロファイル名とアカウント ID に使います。空の場合は自動生成します',
+    browserStart: 'ブラウザを起動',
+    browserStop: 'ブラウザを停止',
+    browserImport: 'Cookie を取り込む',
+    browserRunning: 'ブラウザ実行中。下の画面でログインしてください',
+    browserStopped: 'ブラウザは停止しています',
+    browserUnavailable: 'このイメージには Camoufox が含まれていないため利用できません',
+    browserVncHint:
+      '下の画面で Google にログインし、Gemini ページが開けることを確認してから「Cookie を取り込む」を押してください。取り込み前にブラウザを閉じて Cookie を書き出します。',
+    browserImported: '{account} を取り込みました（Cookie {count} 件）',
     description:
       'ローカルの Chrome プロファイル、Cookie、またはリモートペアリングで Gemini アカウントをインポートします',
     chromeTitle: 'Chrome からインポート',

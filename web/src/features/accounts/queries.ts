@@ -19,6 +19,9 @@ export const tasksKey = ['account-tasks'] as const
 // chromeProfilesKey 是本机 Chrome 账号列表的查询键
 export const chromeProfilesKey = ['chrome-profiles'] as const
 
+// browserStatusKey 是内置浏览器登录状态的查询键
+export const browserStatusKey = ['browser-status'] as const
+
 // useAccountTasks 读取导入账号任务，有任务进行中时每秒刷新
 export function useAccountTasks() {
   return useQuery({

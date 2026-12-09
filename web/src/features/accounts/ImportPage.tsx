@@ -15,9 +15,15 @@ import { toast } from '@/components/ui/toast'
 import { DisabledHint, Tooltip } from '@/components/ui/tooltip'
 import { AccountTasks } from '@/features/accounts/AccountTasks'
 import { importMessages } from '@/features/accounts/messages'
-import { chromeProfilesKey, tasksKey } from '@/features/accounts/queries'
+import { accountsKey, browserStatusKey, chromeProfilesKey, tasksKey } from '@/features/accounts/queries'
 import { SelectAllCheckbox } from '@/features/accounts/SelectAllCheckbox'
-import type { ChromeProfiles, CookieAccount, PairingToken } from '@/features/accounts/types'
+import type {
+  BrowserImportResult,
+  BrowserStatus,
+  ChromeProfiles,
+  CookieAccount,
+  PairingToken,
+} from '@/features/accounts/types'
 import { api, cliCommand, serviceURL } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
 import { fill, useI18n, useMessages } from '@/lib/i18n'
@@ -399,7 +405,145 @@ function RemotePairing() {
   )
 }
 
-// ImportPage 是导入账号页：Chrome Profile、Cookie 与远程配对三种来源
+// vncPort 是 noVNC 在容器内的监听端口，与管理端 8007 分开
+const vncPort = 6080
+
+// BrowserLogin 在服务所在机器上启动 Camoufox，用 noVNC 画面操作登录，登录后直接导入 Cookie。
+// 相比从本机 Chrome 导入，它不依赖用户电脑，也不需要设备绑定的续签材料。
+function BrowserLogin() {
+  const m = useMessages(importMessages)
+  const app = useMessages(appMessages)
+  const client = useQueryClient()
+  const [account, setAccount] = useState('')
+  const status = useQuery({
+    queryKey: browserStatusKey,
+    queryFn: () => api<BrowserStatus>('/api/browser/status'),
+    refetchInterval: 3000,
+  })
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: browserStatusKey })
+  }
+  const start = useMutation({
+    mutationFn: () => api('/api/browser/start', { method: 'POST', json: { account } }),
+    onSuccess: refresh,
+    onError: (error) => {
+      toast({
+        tone: 'error',
+        title: fill(app.actionFailed, { action: m.browserStart }),
+        detail: error.message,
+      })
+    },
+  })
+  const stop = useMutation({
+    mutationFn: () => api('/api/browser/stop', { method: 'POST' }),
+    onSuccess: refresh,
+    onError: (error) => {
+      toast({
+        tone: 'error',
+        title: fill(app.actionFailed, { action: m.browserStop }),
+        detail: error.message,
+      })
+    },
+  })
+  const runImport = useMutation({
+    mutationFn: () =>
+      api<BrowserImportResult>('/api/browser/import', { method: 'POST', json: { account } }),
+    onSuccess: (result) => {
+      refresh()
+      void client.invalidateQueries({ queryKey: accountsKey })
+      toast({
+        tone: 'success',
+        title: fill(m.browserImported, {
+          account: result.account,
+          count: String(result.cookies),
+        }),
+      })
+    },
+    onError: (error) => {
+      toast({
+        tone: 'error',
+        title: fill(app.actionFailed, { action: m.browserImport }),
+        detail: error.message,
+      })
+    },
+  })
+  if (status.isPending) return <Loading label={m.browserTitle} />
+  if (status.isError) {
+    return (
+      <ErrorState
+        title={m.browserTitle}
+        error={status.error}
+        retryLabel={app.retry}
+        onRetry={() => void status.refetch()}
+      />
+    )
+  }
+  const available = status.data.available
+  const running = status.data.running
+  const vncURL = `${location.protocol}//${location.hostname}:${String(vncPort)}/vnc.html?autoconnect=1&resize=scale`
+  return (
+    <Section title={m.browserTitle} description={m.browserHint}>
+      {!available && <Callout tone="warning">{m.browserUnavailable}</Callout>}
+      <Field id="browser-account" label={m.browserAccount} description={m.browserAccountHint}>
+        <Input
+          id="browser-account"
+          value={account}
+          placeholder="name@gmail.com"
+          disabled={running}
+          onChange={(event) => {
+            setAccount(event.target.value)
+          }}
+        />
+      </Field>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="primary"
+          loading={start.isPending}
+          disabled={!available || running}
+          onClick={() => {
+            start.mutate()
+          }}
+        >
+          {m.browserStart}
+        </Button>
+        <Button
+          variant="secondary"
+          loading={stop.isPending}
+          disabled={!running}
+          onClick={() => {
+            stop.mutate()
+          }}
+        >
+          {m.browserStop}
+        </Button>
+        <Button
+          variant="secondary"
+          loading={runImport.isPending}
+          onClick={() => {
+            runImport.mutate()
+          }}
+        >
+          {m.browserImport}
+        </Button>
+        <span className="text-xs text-foreground-muted">
+          {running ? m.browserRunning : m.browserStopped}
+        </span>
+      </div>
+      {running && (
+        <div className="flex flex-col gap-2">
+          <Callout tone="muted">{m.browserVncHint}</Callout>
+          <iframe
+            src={vncURL}
+            title={m.browserTitle}
+            className="h-[620px] w-full rounded-md border border-border bg-black"
+          />
+        </div>
+      )}
+    </Section>
+  )
+}
+
+// ImportPage 是导入账号页：内置浏览器登录、Chrome Profile、Cookie 与远程配对四种来源
 export function ImportPage() {
   const m = useMessages(importMessages)
   return (
@@ -407,6 +551,7 @@ export function ImportPage() {
       <PageHeader title={m.title} description={m.description} />
       <AccountTasks />
       <div className="flex w-full flex-col gap-3">
+        <BrowserLogin />
         <ChromeImport />
         <CookieImport />
         <RemotePairing />

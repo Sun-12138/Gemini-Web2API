@@ -40,12 +40,15 @@ docker compose up -d
 
 ## 登录账号
 
+管理端使用官方 React 前端，浏览器登录作为「导入账号」页的第一个区块。
+
 1. 浏览器打开 `http://<host>:8007`
 2. 用 `ADMIN_USERNAME` / `ADMIN_PASSWORD` 登录
-3. 在「浏览器登录」区填写账号邮箱 → 点「启动浏览器」
-4. 下方 iframe 会显示远程桌面，在里面登录 Google 并确认能打开 Gemini 页面
-5. 回来点「导入 Cookie」（会先自动关闭浏览器确保 Cookie 落盘）
-6. 账号立即生效，`/v1/models` 里的 `available_account_count` 会加一
+3. 进入「账号 → 导入账号」，最上方的「浏览器登录」区块
+4. 填写账号邮箱 → 点「启动浏览器」
+5. 下方 iframe 显示远程桌面，在里面登录 Google 并确认能打开 Gemini 页面
+6. 回来点「导入 Cookie」（会先自动关闭浏览器确保 Cookie 落盘）
+7. 账号立即生效，`/v1/models` 里的 `available_account_count` 会加一
 
 也可以直接调 API：
 
@@ -78,4 +81,14 @@ curl -b cookie.txt -X POST http://<host>:8007/api/browser/import \
 1. `internal/admin/browser.go`：浏览器登录的启停、Cookie 导出与导入
 2. `internal/config/config.go`：新增 `COOKIE_ROTATION_DISABLED` 开关
 3. `internal/accounts/manager.go`：该开关为真时跳过后台轮换循环
-4. `internal/webui/dist/index.html`：自带一个极简控制台（官方前端需 Node 20+ 构建）
+4. `web/src/features/accounts/ImportPage.tsx`：在官方前端的「导入账号」页新增「浏览器登录」区块
+5. `internal/webui/dist/`：官方前端构建产物（随仓库提交，部署方无需安装 Node）
+
+重新构建前端（需要 Node 22+，服务器上可用 `~/node22` 或 Docker `node:22-trixie-slim`）：
+
+```bash
+cd web
+corepack prepare pnpm@11.10.0 --activate
+pnpm install --registry=https://registry.npmmirror.com
+pnpm build     # 产物直接写入 ../internal/webui/dist/
+```

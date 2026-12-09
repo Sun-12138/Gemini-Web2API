@@ -134,3 +134,21 @@ export interface WarmupResult {
   request: string
   usage?: AccountUsage
 }
+
+// BrowserStatus 是内置浏览器登录的运行状态
+export type BrowserStatus = {
+  available: boolean
+  running: boolean
+  pid?: number
+  account?: string
+  profile?: string
+  elapsed?: string
+  vnc_url?: string
+}
+
+// BrowserImportResult 是导入浏览器 Cookie 的结果
+export type BrowserImportResult = {
+  account: string
+  cookies: number
+  message?: string
+}
