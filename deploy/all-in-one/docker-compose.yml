@@ -41,7 +41,10 @@ services:
       - LOG_FILE=true
       - REQUEST_BODY_LOG=${REQUEST_BODY_LOG:-true}
       - ROUTING_STRATEGY=${ROUTING_STRATEGY:-round-robin}
-      - HIDDEN_MODELS=${HIDDEN_MODELS:-gemini-canvas,gemini-guided-learning,predefined-gems}
+      # 不要在这里设置 HIDDEN_MODELS：环境变量出现过的配置项会被锁定（locked=env），
+      # 模型页的开关会返回「由环境变量决定，设置页不能修改」。
+      # 不设置时默认值就是 gemini-canvas,gemini-guided-learning,predefined-gems，
+      # 需要隐藏其它模型请在「模型」页面点开关，或改「设置」里的 HIDDEN_MODELS。
       # 账号独立登录时可自行轮换；若与其他服务共用同一账号请设为 true
       - COOKIE_ROTATION_DISABLED=${COOKIE_ROTATION_DISABLED:-false}
     networks:

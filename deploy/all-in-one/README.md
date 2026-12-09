@@ -88,6 +88,29 @@ curl -b cookie.txt -X POST http://<host>:8007/api/browser/import \
 tar czf gemini-backup-$(date +%F).tar.gz -C ~/gemini-web2api data
 ```
 
+## 为什么模型页的开关点不动
+
+Gemini-Web2API 的规则：**凡是在环境变量里显式出现过的配置项，都会被标记为 `locked`，设置页与模型页不能修改**。
+
+典型报错：
+
+```
+HIDDEN_MODELS 由环境变量决定，设置页不能修改
+```
+
+所以模板里**故意不设置 `HIDDEN_MODELS`**。它的默认值就是
+`gemini-canvas,gemini-guided-learning,predefined-gems`，与常见需求一致，
+但不设置就不会锁定，模型页的开关才能正常使用。
+
+需要排查哪些项被锁定时：
+
+```bash
+curl -s -b cookie.txt http://<host>:8007/api/config | jq .locked
+```
+
+`locked` 里每出现一项，就说明该配置项在 compose 的 `environment` 里被写死了。
+想让某项可在界面修改，把它从 `environment` 里删掉（前提是默认值符合预期）。
+
 ## 两个开关的区别
 
 | COOKIE_ROTATION_DISABLED | 适用场景 |
