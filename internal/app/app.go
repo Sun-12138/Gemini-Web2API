@@ -322,6 +322,7 @@ func (instance *Instance) Serve(ctx context.Context) error {
 	manager := accounts.New(ctx, pool, accounts.Settings{
 		InitTimeout: cfg.InitTimeout, RetryInterval: cfg.AccountCooldown, Proxy: cfg.ProxyURL,
 		SaveHistory: cfg.SaveHistory, AuthDir: authDirectory, Concurrency: cfg.PerAccountConcurrency,
+		CookieRotationDisabled: cfg.CookieRotationDisabled,
 	})
 	pool.SetStrategy(cfg.RoutingStrategy)
 	pool.SetAPIKeyAccounts(cfg.APIKeyAccounts)
@@ -350,6 +351,7 @@ func (instance *Instance) Serve(ctx context.Context) error {
 		manager.SetSettings(accounts.Settings{
 			InitTimeout: next.InitTimeout, RetryInterval: next.AccountCooldown, Proxy: next.ProxyURL,
 			SaveHistory: next.SaveHistory, AuthDir: authDirectory, Concurrency: next.PerAccountConcurrency,
+			CookieRotationDisabled: next.CookieRotationDisabled,
 		})
 	})
 	workDir, _ := os.Getwd()

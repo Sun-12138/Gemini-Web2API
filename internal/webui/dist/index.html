@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gemini-Web2API 控制台</title>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;background:#f6f7f9;color:#18181b;line-height:1.6}
+  .wrap{max-width:1080px;margin:0 auto;padding:28px 20px 60px}
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{color:#71717a;font-size:13px;margin-bottom:22px}
+  .card{background:#fff;border:1px solid #e4e4e7;border-radius:10px;padding:18px 20px;margin-bottom:16px}
+  .card h2{font-size:15px;margin:0 0 14px;display:flex;align-items:center;gap:8px}
+  .badge{font-size:11px;padding:2px 8px;border-radius:999px;background:#eef2ff;color:#4338ca;font-weight:500}
+  .badge.ok{background:#dcfce7;color:#15803d}
+  .badge.off{background:#f4f4f5;color:#71717a}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  input{flex:1;min-width:220px;padding:8px 12px;border:1px solid #d4d4d8;border-radius:6px;font-size:14px}
+  button{padding:8px 16px;border:1px solid #d4d4d8;background:#fff;border-radius:6px;font-size:14px;cursor:pointer}
+  button:hover{background:#fafafa}
+  button.primary{background:#18181b;color:#fff;border-color:#18181b}
+  button.primary:hover{background:#27272a}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .hint{font-size:12.5px;color:#71717a}
+  .vnc{width:100%;height:640px;border:1px solid #e4e4e7;border-radius:8px;background:#000;display:none;margin-top:12px}
+  .log{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:#18181b;color:#d4d4d8;padding:12px;border-radius:8px;max-height:180px;overflow:auto;white-space:pre-wrap;display:none}
+  table{border-collapse:collapse;width:100%;font-size:13.5px}
+  td,th{border-bottom:1px solid #f4f4f5;padding:7px 10px;text-align:left}
+  th{color:#71717a;font-weight:500;font-size:12.5px}
+  .step{display:inline-block;width:18px;height:18px;line-height:18px;text-align:center;border-radius:50%;background:#18181b;color:#fff;font-size:11px;margin-right:6px}
+  #loginBox input{margin-bottom:10px;width:100%}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Gemini-Web2API 控制台</h1>
+  <div class="sub">自编译版本 · 内置浏览器登录（Camoufox + noVNC）</div>
+
+  <div class="card" id="loginBox">
+    <h2>管理员登录</h2>
+    <input id="user" placeholder="用户名" value="admin">
+    <input id="pass" type="password" placeholder="密码">
+    <button class="primary" onclick="login()">登录</button>
+    <div class="hint" id="loginMsg" style="margin-top:8px"></div>
+  </div>
+
+  <div id="main" style="display:none">
+    <div class="card">
+      <h2>服务状态 <span class="badge" id="svcBadge">加载中</span></h2>
+      <table>
+        <tr><th style="width:160px">账号</th><td id="accTotal">-</td></tr>
+        <tr><th>就绪 / 需重新登录</th><td id="accDetail">-</td></tr>
+        <tr><th>活动请求</th><td id="activeReq">-</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>浏览器登录 <span class="badge off" id="brBadge">未运行</span></h2>
+      <div class="hint" style="margin-bottom:12px">
+        <span class="step">1</span>填账号 → 点「启动浏览器」
+        <span class="step">2</span>在下方画面里登录 Google
+        <span class="step">3</span>点「导入 Cookie」完成
+      </div>
+      <div class="row">
+        <input id="accName" placeholder="账号邮箱，例如 name@gmail.com（用于命名 profile）">
+        <button class="primary" id="btnStart" onclick="startBrowser()">启动浏览器</button>
+        <button id="btnStop" onclick="stopBrowser()">停止浏览器</button>
+        <button id="btnImport" onclick="importCookies()">导入 Cookie</button>
+      </div>
+      <div class="hint" id="brMsg"></div>
+      <iframe class="vnc" id="vncFrame" allow="clipboard-read; clipboard-write"></iframe>
+      <div class="log" id="logBox"></div>
+    </div>
+
+    <div class="card">
+      <h2>API 接口</h2>
+      <table>
+        <tr><th>接口</th><th>说明</th></tr>
+        <tr><td><code>GET /v1/models</code></td><td>模型列表（需 API Key）</td></tr>
+        <tr><td><code>POST /v1/chat/completions</code></td><td>对话</td></tr>
+        <tr><td><code>GET /api/status</code></td><td>服务状态</td></tr>
+        <tr><td><code>GET /api/accounts</code></td><td>账号列表</td></tr>
+        <tr><td><code>POST /api/browser/start</code></td><td>启动浏览器登录</td></tr>
+        <tr><td><code>POST /api/browser/import</code></td><td>导入登录 Cookie</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const vncURL = () => `${location.protocol}//${location.hostname}:6080/vnc.html?autoconnect=1&resize=scale`;
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, {credentials:'include', headers:{'Content-Type':'application/json'}, ...opts});
+  let body = null;
+  try { body = await r.json(); } catch (e) {}
+  return {ok: r.ok, status: r.status, body};
+}
+
+function showLog(msg) {
+  const box = $('logBox');
+  box.style.display = 'block';
+  box.textContent += `[${new Date().toLocaleTimeString()}] ${msg}\n`;
+  box.scrollTop = box.scrollHeight;
+}
+
+async function login() {
+  $('loginMsg').textContent = '登录中…';
+  const {ok, body} = await api('/api/auth/login', {
+    method:'POST',
+    body: JSON.stringify({username:$('user').value, password:$('pass').value})
+  });
+  if (!ok) { $('loginMsg').textContent = '登录失败：' + (body?.error?.message || '请检查用户名密码'); return; }
+  $('loginBox').style.display = 'none';
+  $('main').style.display = 'block';
+  refresh();
+  setInterval(refresh, 5000);
+}
+
+async function refresh() {
+  const {ok, body} = await api('/api/status');
+  if (!ok) return;
+  $('svcBadge').className = 'badge ok';
+  $('svcBadge').textContent = '运行中';
+  const a = body.accounts || {};
+  $('accTotal').textContent = a.total ?? 0;
+  $('accDetail').textContent = `${a.available ?? 0} / ${a.auth_required ?? 0}`;
+  $('activeReq').textContent = body.active_requests ?? 0;
+
+  const st = await api('/api/browser/status');
+  if (st.ok && st.body) {
+    const running = st.body.running;
+    $('brBadge').className = 'badge ' + (running ? 'ok' : 'off');
+    $('brBadge').textContent = running ? `运行中 ${st.body.elapsed || ''}` : '未运行';
+    $('btnStart').disabled = running;
+    $('btnStop').disabled = !running;
+    if (running && !$('vncFrame').src) {
+      $('vncFrame').src = vncURL();
+      $('vncFrame').style.display = 'block';
+    }
+  }
+}
+
+async function startBrowser() {
+  $('brMsg').textContent = '启动中…';
+  showLog('请求启动浏览器');
+  const {ok, body} = await api('/api/browser/start', {
+    method:'POST',
+    body: JSON.stringify({account: $('accName').value.trim()})
+  });
+  if (!ok) { $('brMsg').textContent = '启动失败：' + (body?.error?.message || ''); showLog('启动失败'); return; }
+  $('brMsg').textContent = body.message || '已启动';
+  showLog(`浏览器已启动 PID=${body.pid}`);
+  $('vncFrame').src = vncURL();
+  $('vncFrame').style.display = 'block';
+  refresh();
+}
+
+async function stopBrowser() {
+  $('brMsg').textContent = '停止中…';
+  const {ok, body} = await api('/api/browser/stop', {method:'POST'});
+  $('brMsg').textContent = ok ? '已停止' : '停止失败';
+  showLog('浏览器已停止');
+  refresh();
+}
+
+async function importCookies() {
+  $('brMsg').textContent = '读取并导入 Cookie…（会先关闭浏览器确保落盘）';
+  showLog('开始导入 Cookie');
+  const {ok, body} = await api('/api/browser/import', {
+    method:'POST',
+    body: JSON.stringify({account: $('accName').value.trim()})
+  });
+  if (!ok) { $('brMsg').textContent = '导入失败：' + (body?.error?.message || ''); showLog('导入失败'); return; }
+  $('brMsg').textContent = `导入成功：${body.account}（${body.cookies} 个 Cookie）`;
+  showLog(`账号 ${body.account} 已激活`);
+  $('vncFrame').style.display = 'none';
+  $('vncFrame').src = '';
+  refresh();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+# 一体化镜像：Gemini-Web2API + Xvfb + x11vnc + noVNC + Camoufox（按需启动）
+#
+# 使用前：
+#   1) cp .env.example .env 并填写 PROXY_API_KEY / ADMIN_PASSWORD
+#   2) 准备 Camoufox：放到 ./camoufox（1.3GB，见 README）
+#   3) docker compose up -d
+#
+# 访问：
+#   管理端  http://<host>:8007
+#   浏览器  http://<host>:6080/vnc.html?autoconnect=1
+
+services:
+  gemini-web2api:
+    image: gemini-web2api-all:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gemini-web2api
+    restart: unless-stopped
+    init: true
+    ports:
+      - "8007:8007"   # API + 管理端
+      - "6080:6080"   # 浏览器画面（noVNC）
+    volumes:
+      - ./data:/data
+      - ./camoufox:/opt/camoufox:ro
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - PROXY=${PROXY:-}
+      - PROXY_API_KEY=${PROXY_API_KEY:?请在 .env 配置 PROXY_API_KEY}
+      - LISTEN_ADDR=0.0.0.0:8007
+      - ADMIN_AUTH_ENABLED=true
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?请在 .env 配置 ADMIN_PASSWORD}
+      - GEMINI_SAVE_HISTORY=${GEMINI_SAVE_HISTORY:-false}
+      - GEMINI_CONTINUE_SESSION=${GEMINI_CONTINUE_SESSION:-false}
+      - FIRST_EVENT_HEDGE=${FIRST_EVENT_HEDGE:-auto}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - LOG_FILE=true
+      - REQUEST_BODY_LOG=${REQUEST_BODY_LOG:-true}
+      - ROUTING_STRATEGY=${ROUTING_STRATEGY:-round-robin}
+      - HIDDEN_MODELS=${HIDDEN_MODELS:-gemini-canvas,gemini-guided-learning,predefined-gems}
+      # 账号独立登录时可自行轮换；若与其他服务共用同一账号请设为 true
+      - COOKIE_ROTATION_DISABLED=${COOKIE_ROTATION_DISABLED:-false}
+    networks:
+      - default
+      - mihomo-net
+
+networks:
+  mihomo-net:
+    external: true
+    name: ${PROXY_NETWORK:-mihomo-net}

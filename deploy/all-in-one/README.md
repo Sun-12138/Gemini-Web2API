@@ -1,0 +1,81 @@
+# 一体化部署（Gemini-Web2API + 内置浏览器登录）
+
+单容器同时提供：API/管理端、noVNC 浏览器画面、按需启动的 Camoufox。
+登录 Google 账号不再需要本地 Chrome，也不需要宿主机装浏览器。
+
+## 组成
+
+| 组件 | 端口 | 常驻 | 说明 |
+| --- | --- | --- | --- |
+| Gemini-Web2API | 8007 | 是 | API `/v1/*`、管理端 `/api/*` |
+| Xvfb | :99 | 是 | 虚拟显示，约 20 MB |
+| x11vnc | 5900 | 是 | 抓屏，约 20 MB |
+| noVNC | 6080 | 是 | 网页版 VNC 客户端，约 20 MB |
+| Camoufox | — | **否** | 只在「浏览器登录」时启动，退出即释放 |
+
+空闲内存约 160 MB；打开浏览器登录时峰值约 800 MB。
+
+## 准备 Camoufox
+
+镜像不内置 Camoufox（1.3 GB），通过 volume 挂载：
+
+```bash
+# 方式一：从已有 AIStudio2API 容器复制
+docker cp aistudio2api:/data/runtime/camoufox ./camoufox
+
+# 方式二：自行下载
+# https://github.com/daijro/camoufox  →  解压到 ./camoufox
+# 目录里应包含 camoufox 与 camoufox-bin 两个可执行文件
+```
+
+## 启动
+
+```bash
+cp .env.example .env
+# 编辑 .env：填 PROXY_API_KEY、ADMIN_PASSWORD、PROXY
+
+docker build -t gemini-web2api-all:latest .
+docker compose up -d
+```
+
+## 登录账号
+
+1. 浏览器打开 `http://<host>:8007`
+2. 用 `ADMIN_USERNAME` / `ADMIN_PASSWORD` 登录
+3. 在「浏览器登录」区填写账号邮箱 → 点「启动浏览器」
+4. 下方 iframe 会显示远程桌面，在里面登录 Google 并确认能打开 Gemini 页面
+5. 回来点「导入 Cookie」（会先自动关闭浏览器确保 Cookie 落盘）
+6. 账号立即生效，`/v1/models` 里的 `available_account_count` 会加一
+
+也可以直接调 API：
+
+```bash
+# 登录管理端
+curl -c cookie.txt -X POST http://<host>:8007/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"..."}'
+
+# 启动浏览器
+curl -b cookie.txt -X POST http://<host>:8007/api/browser/start \
+  -H 'Content-Type: application/json' -d '{"account":"name@gmail.com"}'
+
+# 导入 Cookie（会关闭浏览器）
+curl -b cookie.txt -X POST http://<host>:8007/api/browser/import \
+  -H 'Content-Type: application/json' -d '{"account":"name@gmail.com"}'
+```
+
+## 两个开关的区别
+
+| COOKIE_ROTATION_DISABLED | 适用场景 |
+| --- | --- |
+| `false`（默认） | 账号只给本服务用 → 自己每 10 分钟轮换，长期保活 |
+| `true` | 同一账号还要给别的服务用 → 只读，避免双方互顶会话 |
+
+## 与上游的差异
+
+本 fork 在官方镜像基础上增加了：
+
+1. `internal/admin/browser.go`：浏览器登录的启停、Cookie 导出与导入
+2. `internal/config/config.go`：新增 `COOKIE_ROTATION_DISABLED` 开关
+3. `internal/accounts/manager.go`：该开关为真时跳过后台轮换循环
+4. `internal/webui/dist/index.html`：自带一个极简控制台（官方前端需 Node 20+ 构建）

@@ -66,6 +66,10 @@ type Config struct {
 	LogMaxTotalMB int
 	// PerAccountConcurrency 是每个账号同时进行的上游请求数
 	PerAccountConcurrency int
+	// CookieRotationDisabled 为真时不主动轮换账号 Cookie（只读模式）。
+	// 用于多个服务共用同一 Google 账号会话的场景：只有一方轮换 PSIDTS，
+	// 另一方只读取，避免双方互相把对方的会话顶掉。
+	CookieRotationDisabled bool
 	// RoutingStrategy 为 round-robin 或 fill-first
 	RoutingStrategy string
 	// AdminAuthEnabled 为 true 时管理端要求登录并接受远程访问
@@ -141,6 +145,7 @@ func Load() Config {
 		"GEMINI_SAVE_HISTORY": &cfg.SaveHistory, "GEMINI_CONTINUE_SESSION": &cfg.ContinueSession, "REQUEST_BODY_LOG": &cfg.RequestBodyLog,
 		"ADMIN_AUTH_ENABLED": &cfg.AdminAuthEnabled, "LOG_FILE": &cfg.LogFile,
 		"NONSTREAM_KEEPALIVE": &cfg.NonstreamKeepalive, "FAKE_STREAM": &cfg.FakeStream,
+		"COOKIE_ROTATION_DISABLED": &cfg.CookieRotationDisabled,
 	} {
 		*target, _ = strconv.ParseBool(value(key))
 	}

@@ -71,6 +71,11 @@ func Mount(router *gin.Engine, deps Deps) {
 	api.GET("/accounts/tasks", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"tasks": h.tasks.list()}) })
 	api.DELETE("/accounts/tasks/:id", h.removeTask)
 	api.POST("/warmup", h.warmup)
+	// 浏览器登录：在容器内启动 Camoufox，通过 noVNC 操作，登录后导入 Cookie
+	api.GET("/browser/status", h.browserStatus)
+	api.POST("/browser/start", h.browserStart)
+	api.POST("/browser/stop", h.browserStop)
+	api.POST("/browser/import", h.browserImport)
 	api.POST("/pairing", h.createPairing)
 	api.GET("/accounts/usage", func(c *gin.Context) {
 		refresh, _ := strconv.ParseBool(c.Query("refresh"))

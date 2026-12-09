@@ -38,6 +38,8 @@ type Settings struct {
 	AuthDir string
 	// Concurrency 是每个账号同时进行的上游请求数
 	Concurrency int
+	// CookieRotationDisabled 为真时不进入后台 Cookie 轮换循环（只读模式）
+	CookieRotationDisabled bool
 }
 
 // Manager 为每个账号运行初始化、失败恢复与 Cookie 轮换，并支持运行期增删
@@ -326,6 +328,11 @@ func (m *Manager) run(ctx context.Context, account auth.LoadedAccount, client *g
 		}
 	}
 	first()
+
+	if m.settings.CookieRotationDisabled {
+		logging.Info(account.ID, "Cookie 轮换已禁用（只读模式），本账号不再主动刷新会话")
+		return
+	}
 
 	rotator := gemini.NewCookieRotator(client)
 	for {

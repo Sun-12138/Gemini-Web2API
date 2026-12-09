@@ -33,7 +33,9 @@ go.work
 
 # Frontend
 /web/node_modules/
-/internal/webui/dist/
+/internal/webui/dist/*
+# 自带的极简控制台（手写，不是构建产物），需要纳入版本管理
+!/internal/webui/dist/index.html
 
 # Reference files
 reference*/
