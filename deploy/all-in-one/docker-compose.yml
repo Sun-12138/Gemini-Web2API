@@ -29,6 +29,8 @@ services:
       - PROXY=${PROXY:-}
       - PROXY_API_KEY=${PROXY_API_KEY:?请在 .env 配置 PROXY_API_KEY}
       - LISTEN_ADDR=0.0.0.0:8007
+      # 认证目录必须在挂载卷内，否则容器重建会丢失已登录的账号
+      - GEMINI_AUTH_STATES=/data/auth
       - ADMIN_AUTH_ENABLED=true
       - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:?请在 .env 配置 ADMIN_PASSWORD}

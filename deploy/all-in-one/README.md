@@ -67,6 +67,27 @@ curl -b cookie.txt -X POST http://<host>:8007/api/browser/import \
   -H 'Content-Type: application/json' -d '{"account":"name@gmail.com"}'
 ```
 
+## 数据持久化
+
+| 路径（宿主机） | 内容 | 丢失影响 |
+| --- | --- | --- |
+| `./data/auth/` | 已登录账号的 storage-state | 需要重新登录 |
+| `./data/browser/` | Camoufox profile（含 cookies.sqlite） | 重新登录时需重走一次 |
+| `./data/requests.db` | 请求记录 | 只影响历史统计 |
+
+**必须设置 `GEMINI_AUTH_STATES=/data/auth`**（模板已包含）。
+不设置时服务使用相对路径 `auth`，由于容器工作目录是 `/`，认证文件会写到容器内的 `/auth`，
+**不在挂载卷里**，`docker compose down` 或重建容器就会丢失全部已登录账号。
+
+同样的坑也适用于数据目录：如果发现账号在 `docker compose restart` 后还在、
+但 `--force-recreate` 后消失，先检查 `/auth` 与 `/data/auth` 哪个在增长。
+
+备份只需打包挂载目录：
+
+```bash
+tar czf gemini-backup-$(date +%F).tar.gz -C ~/gemini-web2api data
+```
+
 ## 两个开关的区别
 
 | COOKIE_ROTATION_DISABLED | 适用场景 |
