@@ -15,14 +15,23 @@ import { ErrorState, Loading } from '@/components/ui/states'
 import { toast } from '@/components/ui/toast'
 import { DisabledHint, Tooltip } from '@/components/ui/tooltip'
 import { AccountTasks } from '@/features/accounts/AccountTasks'
+import { CookieStatusChips } from '@/features/accounts/CookieStatusChips'
 import { importMessages } from '@/features/accounts/messages'
-import { accountsKey, browserStatusKey, chromeProfilesKey, tasksKey } from '@/features/accounts/queries'
+import { ProxySelect } from '@/features/accounts/ProxySelect'
+import {
+  accountsKey,
+  browserStatusKey,
+  chromeProfilesKey,
+  tasksKey,
+} from '@/features/accounts/queries'
 import { SelectAllCheckbox } from '@/features/accounts/SelectAllCheckbox'
 import type {
+  BrowserDiscovery,
   BrowserImportResult,
   BrowserStatus,
   ChromeProfiles,
   CookieAccount,
+  CookieDiscovery,
   PairingToken,
 } from '@/features/accounts/types'
 import { api, cliCommand, serviceURL } from '@/lib/api'
@@ -57,9 +66,10 @@ function ChromeImport() {
       })
     },
   })
-  // 读不到 Chrome Profile 的平台上（Linux 服务端）整块不渲染，
-  // 避免默认显示一条无法处理的错误
+  // 读不到 Chrome Profile 的平台上（Linux 服务端）整块不渲染：
+  // 加载中、读取失败、以及后端明确标记 supported=false 时都不显示
   if (profiles.isPending || profiles.isError) return null
+  if (profiles.data.supported === false) return null
   const items = profiles.data.profiles
   const importable = items.filter((profile) => profile.importable).map((profile) => profile.email)
   const selectedImportable = importable.filter((email) => selected.includes(email)).length
@@ -133,14 +143,7 @@ function ChromeImport() {
         </div>
       )}
       <Field id="chrome-proxy" label={m.proxy} description={m.proxyHint}>
-        <Input
-          id="chrome-proxy"
-          value={proxy}
-          placeholder="http://127.0.0.1:7890"
-          onChange={(event) => {
-            setProxy(event.target.value)
-          }}
-        />
+        <ProxySelect id="chrome-proxy" value={proxy} onChange={setProxy} />
       </Field>
       <div>
         <DisabledHint reason={selected.length === 0 ? m.selectFirst : ''}>
@@ -149,6 +152,272 @@ function ChromeImport() {
             loading={run.isPending}
             onClick={() => {
               run.mutate()
+            }}
+          >
+            {m.importSelected}
+          </Button>
+        </DisabledHint>
+      </div>
+    </Section>
+  )
+}
+
+// DiscoveredAccountList 是浏览器导入与 Cookie 导入共用的限高账号多选列表
+function DiscoveredAccountList({
+  accounts,
+  flipped,
+  onToggle,
+}: {
+  accounts: CookieAccount[]
+  flipped: ReadonlySet<number>
+  onToggle: (authUser: number) => void
+}) {
+  const m = useMessages(importMessages)
+  return (
+    <fieldset className="flex flex-col">
+      <legend className="mb-2 text-sm font-medium">{m.accountsFound}</legend>
+      <ul className="flex max-h-[260px] flex-col divide-y divide-border overflow-y-auto rounded-md border border-border">
+        {accounts.map((account) => (
+          <li key={account.auth_user}>
+            <label className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-hover">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                checked={account.imported === flipped.has(account.auth_user)}
+                onChange={() => {
+                  onToggle(account.auth_user)
+                }}
+              />
+              <Tooltip overflow label={account.email}>
+                <span className="min-w-0 flex-1 truncate text-base">{account.email}</span>
+              </Tooltip>
+              {account.imported && <Badge tone="neutral">{m.imported}</Badge>}
+            </label>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  )
+}
+
+// BrowserSnapshot 保存一次指纹浏览器识别对应的地址、代理与账号列表，提交时原样使用这份结果
+interface BrowserSnapshot {
+  address: string
+  proxy: string
+  data: BrowserDiscovery
+}
+
+// BrowserImport 是从开启远程调试端口的指纹浏览器（Chromium CDP 或 Firefox WebDriver BiDi）导入
+function BrowserImport() {
+  const m = useMessages(importMessages)
+  const app = useMessages(appMessages)
+  const client = useQueryClient()
+  const [address, setAddress] = useState('')
+  const [proxy, setProxy] = useState('')
+  const [discovered, setDiscovered] = useState<BrowserSnapshot | undefined>(undefined)
+  const [discovering, setDiscovering] = useState(false)
+  const [discoverError, setDiscoverError] = useState('')
+  const [flipped, setFlipped] = useState<ReadonlySet<number>>(new Set())
+  const discoverSeq = useRef(0)
+  const discoverAbort = useRef<AbortController | null>(null)
+  useEffect(
+    () => () => {
+      discoverSeq.current += 1
+      discoverAbort.current?.abort()
+    },
+    [],
+  )
+  const addresses = useQuery({
+    queryKey: ['browser-debug-addresses'],
+    queryFn: async () =>
+      (await api<{ addresses: string[] }>('/api/accounts/import/browser/addresses')).addresses,
+    retry: false,
+  })
+  // invalidateDiscovery 使旧识别请求与结果立即失效，避免乱序返回覆盖当前输入
+  const invalidateDiscovery = () => {
+    discoverSeq.current += 1
+    discoverAbort.current?.abort()
+    discoverAbort.current = null
+    setDiscovering(false)
+    setDiscoverError('')
+    setDiscovered(undefined)
+    setFlipped(new Set())
+  }
+  // startDiscover 按当前地址与代理发起识别，只有最新一次请求的结果会被接受
+  const startDiscover = (rawAddress: string, rawProxy: string) => {
+    const target = rawAddress.trim()
+    invalidateDiscovery()
+    if (target === '') return
+    const seq = discoverSeq.current
+    const controller = new AbortController()
+    discoverAbort.current = controller
+    setDiscovering(true)
+    void api<BrowserDiscovery>('/api/accounts/import/browser/discover', {
+      method: 'POST',
+      json: { address: target, proxy: rawProxy },
+      signal: controller.signal,
+    }).then(
+      (data) => {
+        if (discoverSeq.current !== seq) return
+        discoverAbort.current = null
+        setDiscovering(false)
+        setDiscovered({ address: target, proxy: rawProxy, data })
+        setFlipped(new Set())
+      },
+      (error: unknown) => {
+        if (discoverSeq.current !== seq) return
+        discoverAbort.current = null
+        setDiscovering(false)
+        setDiscoverError(error instanceof Error ? error.message : String(error))
+      },
+    )
+  }
+  const found = discovered?.data.accounts ?? []
+  const checked = (account: CookieAccount) => account.imported === flipped.has(account.auth_user)
+  const selected = found.filter(checked)
+  const run = useMutation({
+    mutationFn: (payload: {
+      snapshot: BrowserSnapshot
+      accounts: { email: string; auth_user: number }[]
+    }) =>
+      api('/api/accounts/import/browser', {
+        method: 'POST',
+        json: {
+          address: payload.snapshot.address,
+          token: payload.snapshot.data.token,
+          proxy: payload.snapshot.proxy,
+          accounts: payload.accounts,
+        },
+      }),
+    onSuccess: (_data, payload) => {
+      void client.invalidateQueries({ queryKey: tasksKey })
+      toast({ tone: 'success', title: m.importStarted })
+      setDiscovered((current) => (current === payload.snapshot ? undefined : current))
+      setFlipped(new Set())
+    },
+    onError: (error) => {
+      toast({
+        tone: 'error',
+        title: fill(app.actionFailed, { action: m.browserLoginTitle }),
+        detail: error.message,
+      })
+    },
+  })
+  const detected = addresses.data ?? []
+  return (
+    <Section title={m.browserLoginTitle} description={m.browserLoginHint}>
+      <Callout tone="muted">{m.cookieRotationNotice}</Callout>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-foreground-muted">{m.browserDetected}</span>
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={addresses.isFetching}
+            onClick={() => {
+              void addresses.refetch()
+            }}
+          >
+            {m.browserScan}
+          </Button>
+        </div>
+        {detected.length === 0 ? (
+          <p className="text-xs text-foreground-muted">{m.browserNoneDetected}</p>
+        ) : (
+          <div className="flex max-h-[84px] flex-wrap gap-2 overflow-y-auto">
+            {detected.map((item) => (
+              <Button
+                key={item}
+                size="sm"
+                variant={address.trim() === item ? 'primary' : 'secondary'}
+                onClick={() => {
+                  setAddress(item)
+                  startDiscover(item, proxy)
+                }}
+              >
+                {item}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+      <Field id="browser-address" label={m.browserAddress} description={m.browserAddressHint}>
+        <div className="flex items-center gap-2">
+          <Input
+            id="browser-address"
+            value={address}
+            placeholder="127.0.0.1:9222"
+            onChange={(event) => {
+              setAddress(event.target.value)
+              invalidateDiscovery()
+            }}
+          />
+          <Button
+            variant="secondary"
+            disabled={address.trim() === ''}
+            loading={discovering}
+            onClick={() => {
+              startDiscover(address, proxy)
+            }}
+          >
+            {m.browserDiscover}
+          </Button>
+        </div>
+      </Field>
+      {discovering && (
+        <p role="status" className="flex items-center gap-2 text-sm text-foreground-muted">
+          <LoaderCircle size={14} aria-hidden className="animate-spin" />
+          {m.discovering}
+        </p>
+      )}
+      {discoverError !== '' && (
+        <Callout tone="error" role="alert">
+          {discoverError}
+        </Callout>
+      )}
+      {discovered && (
+        <div className="flex flex-col gap-3">
+          {discovered.data.product && (
+            <div className="flex items-center gap-2 text-xs text-foreground-muted">
+              <span>{m.browserProduct}</span>
+              <Badge tone="neutral">{discovered.data.product}</Badge>
+            </div>
+          )}
+          {discovered.data.device_bound && <Callout tone="warning">{m.deviceBoundNotice}</Callout>}
+          {found.length > 0 && (
+            <DiscoveredAccountList
+              accounts={found}
+              flipped={flipped}
+              onToggle={(authUser) => {
+                const next = new Set(flipped)
+                if (!next.delete(authUser)) next.add(authUser)
+                setFlipped(next)
+              }}
+            />
+          )}
+        </div>
+      )}
+      <Field id="browser-proxy" label={m.proxy} description={m.proxyHint}>
+        <ProxySelect
+          id="browser-proxy"
+          value={proxy}
+          onChange={(next) => {
+            setProxy(next)
+            invalidateDiscovery()
+          }}
+        />
+      </Field>
+      <div>
+        <DisabledHint reason={selected.length === 0 ? m.selectFirst : ''}>
+          <Button
+            disabled={!discovered || selected.length === 0}
+            loading={run.isPending}
+            onClick={() => {
+              if (!discovered) return
+              run.mutate({
+                snapshot: discovered,
+                accounts: selected.map(({ email, auth_user }) => ({ email, auth_user })),
+              })
             }}
           >
             {m.importSelected}
@@ -171,6 +440,14 @@ function CookieImport() {
   const [proxy, setProxy] = useState('')
   const [input, setInput] = useState({ cookies: '', proxy: '' })
   const [flipped, setFlipped] = useState<ReadonlySet<number>>(new Set())
+  const fileInput = useRef<HTMLInputElement>(null)
+  const load = (file: File | undefined) => {
+    if (!file) return
+    void file.text().then((text) => {
+      setCookies(text)
+      setFlipped(new Set())
+    })
+  }
   useEffect(() => {
     const timer = setTimeout(() => {
       setInput({ cookies: cookies.trim(), proxy })
@@ -181,21 +458,21 @@ function CookieImport() {
   }, [cookies, proxy])
   const discover = useQuery({
     queryKey: ['cookie-accounts', input],
-    queryFn: async ({ signal }) =>
-      (
-        await api<{ accounts: CookieAccount[] }>('/api/accounts/import/cookie/discover', {
-          method: 'POST',
-          json: input,
-          signal,
-        })
-      ).accounts,
+    queryFn: ({ signal }) =>
+      api<CookieDiscovery>('/api/accounts/import/cookie/discover', {
+        method: 'POST',
+        json: input,
+        signal,
+      }),
     enabled: input.cookies !== '',
     retry: false,
     staleTime: Infinity,
     gcTime: 0,
   })
   const current = input.cookies !== '' && input.cookies === cookies.trim() && input.proxy === proxy
-  const found = current ? (discover.data ?? []) : []
+  const found = current ? (discover.data?.accounts ?? []) : []
+  const deviceBound =
+    /\b__Secure-1PSIDRTS\b/.test(cookies) || (current && Boolean(discover.data?.device_bound))
   const checked = (account: CookieAccount) => account.imported === flipped.has(account.auth_user)
   const selected = found.filter(checked)
   const run = useMutation({
@@ -234,8 +511,36 @@ function CookieImport() {
             setCookies(event.target.value)
             setFlipped(new Set())
           }}
+          onDragOver={(event) => {
+            event.preventDefault()
+          }}
+          onDrop={(event) => {
+            event.preventDefault()
+            load(event.dataTransfer.files[0])
+          }}
         />
       </Field>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".txt,.json,text/plain,application/json"
+          className="hidden"
+          onChange={(event) => {
+            load(event.target.files?.[0])
+            event.target.value = ''
+          }}
+        />
+        <Button variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
+          {m.cookieFile}
+        </Button>
+        {cookies.trim() === '' ? (
+          <span className="text-xs text-foreground-muted">{m.cookieFileHint}</span>
+        ) : (
+          <CookieStatusChips cookies={cookies} />
+        )}
+      </div>
+      {deviceBound && <Callout tone="warning">{m.deviceBoundNotice}</Callout>}
       {discover.isFetching && (
         <p role="status" className="flex items-center gap-2 text-sm text-foreground-muted">
           <LoaderCircle size={14} aria-hidden className="animate-spin" />
@@ -248,41 +553,18 @@ function CookieImport() {
         </Callout>
       )}
       {found.length > 0 && (
-        <fieldset className="flex flex-col">
-          <legend className="mb-2 text-sm font-medium">{m.accountsFound}</legend>
-          <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
-            {found.map((account) => (
-              <li key={account.auth_user}>
-                <label className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-hover">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-primary"
-                    checked={checked(account)}
-                    onChange={() => {
-                      const next = new Set(flipped)
-                      if (!next.delete(account.auth_user)) next.add(account.auth_user)
-                      setFlipped(next)
-                    }}
-                  />
-                  <Tooltip overflow label={account.email}>
-                    <span className="min-w-0 flex-1 truncate text-base">{account.email}</span>
-                  </Tooltip>
-                  {account.imported && <Badge tone="neutral">{m.imported}</Badge>}
-                </label>
-              </li>
-            ))}
-          </ul>
-        </fieldset>
-      )}
-      <Field id="cookie-proxy" label={m.proxy} description={m.proxyHint}>
-        <Input
-          id="cookie-proxy"
-          value={proxy}
-          placeholder="http://127.0.0.1:7890"
-          onChange={(event) => {
-            setProxy(event.target.value)
+        <DiscoveredAccountList
+          accounts={found}
+          flipped={flipped}
+          onToggle={(authUser) => {
+            const next = new Set(flipped)
+            if (!next.delete(authUser)) next.add(authUser)
+            setFlipped(next)
           }}
         />
+      )}
+      <Field id="cookie-proxy" label={m.proxy} description={m.proxyHint}>
+        <ProxySelect id="cookie-proxy" value={proxy} onChange={setProxy} />
       </Field>
       <div>
         <DisabledHint reason={selected.length === 0 ? m.selectFirst : ''}>
@@ -491,11 +773,11 @@ function BrowserLogin() {
     autoStarted.current = true
     start.mutate()
   }, [autostart, preset, status.isPending, status.isError, status.data, start])
-  if (status.isPending) return <Loading label={m.browserTitle} />
+  if (status.isPending) return <Loading label={m.browserLoginTitle} />
   if (status.isError) {
     return (
       <ErrorState
-        title={m.browserTitle}
+        title={m.browserLoginTitle}
         error={status.error}
         retryLabel={app.retry}
         onRetry={() => void status.refetch()}
@@ -506,7 +788,7 @@ function BrowserLogin() {
   const running = status.data.running
   const vncURL = `${location.protocol}//${location.hostname}:${String(vncPort)}/vnc.html?autoconnect=1&resize=scale`
   return (
-    <Section title={m.browserTitle} description={m.browserHint}>
+    <Section title={m.browserLoginTitle} description={m.browserLoginHint}>
       {!available && <Callout tone="warning">{m.browserUnavailable}</Callout>}
       <Field id="browser-account" label={m.browserAccount} description={m.browserAccountHint}>
         <Input
@@ -589,7 +871,7 @@ function BrowserLogin() {
           <Callout tone="muted">{m.browserVncHint}</Callout>
           <iframe
             src={vncURL}
-            title={m.browserTitle}
+            title={m.browserLoginTitle}
             className="h-[620px] w-full rounded-md border border-border bg-black"
           />
         </div>
@@ -598,7 +880,7 @@ function BrowserLogin() {
   )
 }
 
-// ImportPage 是导入账号页：内置浏览器登录、Chrome Profile、Cookie 与远程配对四种来源
+// ImportPage 是导入账号页：内置浏览器登录、Chrome Profile、指纹浏览器、Cookie 与远程配对五种来源
 export function ImportPage() {
   const m = useMessages(importMessages)
   return (
@@ -608,6 +890,7 @@ export function ImportPage() {
       <div className="flex w-full flex-col gap-3">
         <BrowserLogin />
         <ChromeImport />
+        <BrowserImport />
         <CookieImport />
         <RemotePairing />
       </div>

@@ -357,11 +357,16 @@ func readFirefoxCookies(profile, account string) (auth.StorageState, error) {
 	}
 
 	state.Cookies = cookies
+	// 上游已用 Email 取代 Chrome 字段；账号名是邮箱时一并写入，便于账号列表直接显示
+	email := ""
+	if strings.Contains(account, "@") {
+		email = account
+	}
 	state.Metadata = auth.Metadata{
 		ID:       account,
+		Email:    email,
 		Source:   auth.ImportSource{Browser: "camoufox", Profile: filepath.Base(profile)},
 		Language: "zh-CN,zh;q=0.9,en;q=0.8",
-		Chrome:   151,
 	}
 	return state, nil
 }
