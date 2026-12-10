@@ -859,9 +859,9 @@ export const importMessages = defineMessages({
   'zh-CN': {
     title: '导入账号',
     description: '用内置浏览器登录，或从本机 Chrome Profile、指纹浏览器、Cookie、远程配对导入 Gemini 账号',
-    browserLoginTitle: '浏览器登录',
+    browserLoginTitle: '服务端浏览器登录',
     browserLoginHint:
-      '在服务所在机器上启动浏览器登录 Google，登录后直接导入；不需要本机 Chrome，也没有设备绑定',
+      '在服务所在机器上启动 Camoufox 并登录 Google，登录后直接导入；不需要本机 Chrome，也不需要外部浏览器调试端口',
     browserAccount: '账号邮箱',
     browserAccountHint: '用于命名浏览器 Profile 并作为账号标识；留空时自动生成',
     browserStart: '启动浏览器',
@@ -934,9 +934,9 @@ export const importMessages = defineMessages({
   'zh-TW': {
     title: '匯入帳號',
     description: '用內建瀏覽器登入，或從本機 Chrome Profile、指紋瀏覽器、Cookie、遠端配對匯入 Gemini 帳號',
-    browserLoginTitle: '瀏覽器登入',
+    browserLoginTitle: '伺服器端瀏覽器登入',
     browserLoginHint:
-      '在服務所在機器上啟動瀏覽器登入 Google，登入後直接匯入；不需要本機 Chrome，也沒有裝置綁定',
+      '在服務所在機器上啟動 Camoufox 並登入 Google，登入後直接匯入；不需要本機 Chrome，也不需要外部瀏覽器除錯連接埠',
     browserAccount: '帳號信箱',
     browserAccountHint: '用於命名瀏覽器 Profile 並作為帳號識別；留空時自動產生',
     browserStart: '啟動瀏覽器',
@@ -1008,9 +1008,9 @@ export const importMessages = defineMessages({
   },
   en: {
     title: 'Import account',
-    browserLoginTitle: 'Browser sign-in',
+    browserLoginTitle: 'Server-side browser sign-in',
     browserLoginHint:
-      'Launch a browser on the server, sign in to Google there, then import directly. No local Chrome and no device binding.',
+      'Launch Camoufox on the server and sign in to Google there, then import directly. No local Chrome and no external browser debugging port needed.',
     browserAccount: 'Account email',
     browserAccountHint:
       'Used as the browser profile name and the account id; generated automatically when empty',
@@ -1090,9 +1090,9 @@ export const importMessages = defineMessages({
   },
   ja: {
     title: 'アカウントをインポート',
-    browserLoginTitle: 'ブラウザでログイン',
+    browserLoginTitle: 'サーバー側ブラウザでログイン',
     browserLoginHint:
-      'サーバー上でブラウザを起動して Google にログインし、そのまま取り込みます。ローカル Chrome もデバイス紐付けも不要です。',
+      'サーバー上で Camoufox を起動して Google にログインし、そのまま取り込みます。ローカル Chrome も外部ブラウザのデバッグポートも不要です。',
     browserAccount: 'アカウントのメールアドレス',
     browserAccountHint:
       'ブラウザプロファイル名とアカウント ID に使います。空の場合は自動生成します',
@@ -1174,9 +1174,9 @@ export const importMessages = defineMessages({
   },
   ko: {
     title: '계정 가져오기',
-    browserLoginTitle: '브라우저 로그인',
+    browserLoginTitle: '서버 측 브라우저 로그인',
     browserLoginHint:
-      '서버에서 브라우저를 실행해 Google에 로그인한 뒤 바로 가져옵니다. 로컬 Chrome도 기기 바인딩도 필요 없습니다.',
+      '서버에서 Camoufox를 실행해 Google에 로그인한 뒤 바로 가져옵니다. 로컬 Chrome도 외부 브라우저 디버그 포트도 필요 없습니다.',
     browserAccount: '계정 이메일',
     browserAccountHint: '브라우저 프로필 이름과 계정 ID로 사용됩니다. 비워 두면 자동 생성합니다',
     browserStart: '브라우저 시작',
@@ -1257,9 +1257,9 @@ export const importMessages = defineMessages({
   },
   fr: {
     title: 'Importer un compte',
-    browserLoginTitle: 'Connexion via navigateur',
+    browserLoginTitle: 'Connexion par navigateur côté serveur',
     browserLoginHint:
-      'Lancez un navigateur sur le serveur, connectez-vous à Google, puis importez directement. Ni Chrome local ni liaison à un appareil.',
+      'Lancez Camoufox sur le serveur, connectez-vous à Google, puis importez directement. Ni Chrome local ni port de débogage externe.',
     browserAccount: 'E-mail du compte',
     browserAccountHint: 'Sert de nom de profil et identifiant de compte ; généré si vide',
     browserStart: 'Lancer le navigateur',
@@ -1340,9 +1340,9 @@ export const importMessages = defineMessages({
   },
   de: {
     title: 'Konto importieren',
-    browserLoginTitle: 'Browser-Anmeldung',
+    browserLoginTitle: 'Browser-Anmeldung auf dem Server',
     browserLoginHint:
-      'Browser auf dem Server starten, dort bei Google anmelden und direkt importieren. Kein lokales Chrome, keine Gerätebindung.',
+      'Camoufox auf dem Server starten, dort bei Google anmelden und direkt importieren. Kein lokales Chrome, kein externer Debug-Port.',
     browserAccount: 'Konto-E-Mail',
     browserAccountHint: 'Dient als Profilname und Konto-ID; wird bei Leerstand automatisch erzeugt',
     browserStart: 'Browser starten',
